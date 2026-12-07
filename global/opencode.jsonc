@@ -1,0 +1,58 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  // Модель по умолчанию. Выбери свою через /models в TUI и впиши сюда.
+  // Пример: "anthropic/claude-sonnet-4-5". Для планирования можно переключаться на более сильную.
+  // "model": "anthropic/claude-sonnet-4-5",
+
+  "update": "notify",
+
+  // Форматтер после каждой записи файла — меньше правок "руками агента", меньше токенов.
+  "formatter": true,
+
+  // Автокомпакция: держим 20% окна свободными, хвост последних сообщений ~12k токенов.
+  // Но главное правило: одна задача = одна сессия, компакция — страховка, а не режим работы.
+  "compaction": {
+    "auto": true,
+    "buffer": "20%",
+    "keep": { "tokens": 12000 }
+  },
+
+  // Обрезаем вывод инструментов: логи на 5000 строк не должны съедать окно.
+  "tool_output": {
+    "max_lines": 1200,
+    "max_bytes": 40000
+  },
+
+  // Не следить за мусорными каталогами.
+  "watcher": {
+    "ignore": ["node_modules/**", "dist/**", "build/**", ".next/**", "coverage/**", "tmp/**"]
+  },
+
+  // Правила применяются по порядку, ПОБЕЖДАЕТ ПОСЛЕДНЕЕ совпадение.
+  "permissions": [
+    // Секреты не читаем вообще (пример .env.example — можно).
+    { "action": "read", "resource": "*.env*", "effect": "deny" },
+    { "action": "read", "resource": "*.env.example", "effect": "allow" },
+    { "action": "read", "resource": "*secret*", "effect": "deny" },
+    { "action": "read", "resource": "*credentials*", "effect": "deny" },
+
+    // Опасные действия — только через человека.
+    { "action": "shell", "resource": "git push *", "effect": "ask" },
+    { "action": "shell", "resource": "git reset --hard*", "effect": "ask" },
+    { "action": "shell", "resource": "git clean *", "effect": "ask" },
+    { "action": "shell", "resource": "rm -rf *", "effect": "ask" },
+    { "action": "shell", "resource": "docker compose down -v*", "effect": "ask" },
+    { "action": "shell", "resource": "docker system prune*", "effect": "ask" }
+  ]
+
+  // Параллельные задачи в отдельных worktree (как в Relog AI Factory):
+  // "worktree": { "directory": "../worktrees" },
+
+  // MCP-серверы включай по мере надобности (браузер — обязателен для фронта):
+  // "mcp": {
+  //   "servers": {
+  //     "playwright": { "type": "local", "command": ["npx", "@playwright/mcp@latest"] }
+  //   }
+  // }
+}
