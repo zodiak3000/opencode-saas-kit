@@ -77,6 +77,17 @@ Get-ChildItem -Recurse -File $Src | ForEach-Object {
 }
 Write-Host "Глобальный слой установлен: AGENTS.md, агенты, команды, скиллы, конфиг."
 
+# 4b) Каталог конфига — git-репо: история правил, откат, еженедельный анализ
+if ((Get-Command git -ErrorAction SilentlyContinue) -and -not (Test-Path (Join-Path $Cfg ".git"))) {
+  Push-Location $Cfg
+  try { git init -b main 2>&1 | Out-Null } catch { try { git init 2>&1 | Out-Null } catch {} }
+  try { git add -A 2>&1 | Out-Null } catch {}
+  try { git commit -m "chore: bootstrap opencode config (kit install)" 2>&1 | Out-Null } catch {}
+  if ($LASTEXITCODE -eq 0) { Write-Host "Каталог конфига — git-репо: история правил и откат." }
+  else { Write-Host "git-репо заведён; первый коммит сделай сам (настрой user.name / user.email)." }
+  Pop-Location
+}
+
 # 5) Подключение папки Мэтта, если она вне стандартных мест
 if ($MattDir) {
   if ($MattDir -eq (Resolve-Path $KitDir).Path) {
