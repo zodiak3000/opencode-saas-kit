@@ -28,7 +28,8 @@ opencode-saas-kit/
 │   ├── new-project.sh           ← создаёт проект из template/ (bash)
 │   ├── new-project.ps1          ← то же для Windows
 │   ├── weekly-review.ps1        ← еженедельно: обход архитектуры + ревизия конфига
-│   └── bootstrap.ps1            ← сам определяет стек и доустанавливает инструменты
+│   ├── bootstrap.ps1            ← сам определяет стек и доустанавливает инструменты
+│   └── install-skills.ps1       ← все внешние скиллы (интервью + UI) + ui-design из кита
 ├── global/                      → ~/.config/opencode/
 │   ├── opencode.jsonc           ← компакция, лимиты вывода, permissions (секреты, push)
 │   ├── AGENTS.md                ← всегда-в-контексте правила (~50 строк)
@@ -44,14 +45,16 @@ opencode-saas-kit/
 │   │   ├── ship.md              /ship       — проверки + PR с доказательствами
 │   │   ├── init-project.md      /init-project — агентизация существующего проекта
 │   │   ├── ingest.md            /ingest     — импорт пакета ТЗ из внешней сессии
-│   │   └── kit.md               /kit        — ведение конфига: status / propose / apply
+│   │   ├── kit.md               /kit        — ведение конфига: status / propose / apply
+│   │   └── tz.md                /tz         — полное ТЗ из документов (срез понимания для человека)
 │   └── skills/                  ← грузятся по требованию, не тратят контекст заранее
 │       ├── code-review/         ← адаптация встроенного скилла Claude Code
 │       ├── tdd/
 │       ├── spec-grooming/
 │       ├── module-design/       ← «выбросить и переписать» на этапе проектирования
 │       ├── context-hygiene/     ← гигиена окна 200k
-│       └── kit-steward/         ← ведение самого конфига: сигналы → предложения → apply
+│       ├── kit-steward/         ← ведение самого конфига: сигналы → предложения → apply
+│       └── ui-design/           ← JTBD → структура экранов → стиль → UI-код
 ├── handoff/
 │   └── export-from-requirements.md ← самодостаточная инструкция для агента с готовым ТЗ:
 │                                     вставь целиком в ту сессию — вернёт пакет docs/
@@ -108,6 +111,8 @@ PowerShell-версия дополнительно: сама находит на
 папку конфига или указанный путь), переименовывает его `code-review`/`tdd` в `*-matt`,
 чтобы не было скрытых коллизий ID с kit, и подсказывает, что дописать в конфиг.
 Точный каталог конфига opencode всегда можно узнать: `opencode debug paths config`.
+Внешние скиллы (интервью, UI-помощники) в кит не входят — ставятся скриптом
+`scripts/install-skills.ps1`, см. раздел «Внешние скиллы».
 **Зачем:** opencode сам подхватывает из `~/.config/opencode/`: `AGENTS.md` (правила), `opencode.jsonc` (permissions, компакция), `agents/`, `commands/`, `skills/`. Любой проект, который ты откроешь завтра, получит тот же процесс — ничего копировать не надо.
 
 Что даёт глобальный слой:
@@ -314,6 +319,48 @@ grilling и domain-modeling (если установщик их не поста�
 Подключи сам (TODO в файлах): Sentry + алерты; read-only доступ к БД для агента; feature flags для рискованных фич (модуль-обёртка легко делается по module-design); Renovate/Dependabot для зависимостей; бэкапы БД по расписанию и учебный откат; лимиты расходов провайдера. Для большого SaaS позже: нагрузочные тесты горячих путей и аудит безопасности отдельным проходом ревью.
 
 ---
+
+## Внешние скиллы: что поставить
+
+Кит ссылается на внешние скиллы — в архив они не входят, но ставятся одним скриптом
+`install-skills.ps1` (сам находит `.agents\skills` / `.claude\skills`, существующие
+пропускает, `-Update` — обновить из GitHub):
+
+| Скилл | Источник | Зачем |
+|---|---|---|
+| grilling | mattpocock/skills | движок интервью: дерево решений, раунды с ➡️-рекомендациями |
+| domain-modeling | mattpocock/skills | глоссарий и ADR по ходу интервью (с форматами файлов) |
+| grill-with-docs | mattpocock/skills | интервью + документы (вызывает два выше) |
+| codebase-design | mattpocock/skills | словарь модуль/интерфейс/глубина для обхода архитектуры |
+| prototype | mattpocock/skills | одноразовые прототипы логики и UI |
+| frontend-design | anthropics/claude-plugins-official | стиль: эстетика, типографика, палитра — не шаблонно |
+| web-design-guidelines | vercel-labs/agent-skills | ревью UI по гайдлайнам: доступность, формы, производительность |
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\github\opencode-saas-kit\scripts\install-skills.ps1
+```
+
+Скиллы самого кита (code-review, tdd, spec-grooming, module-design, context-hygiene,
+kit-steward, ui-design) ставит `install-global.ps1`; ui-design дополнительно — `install-skills.ps1`.
+Если у тебя стоит набор Мэтта целиком: его code-review/tdd install-global переименует
+в `*-matt` — коллизий ID не будет.
+
+## UI: JTBD → структура → стиль → код
+
+Скилл `ui-design` ведёт проектирование интерфейса по шагам с одобрением человека:
+JTBD-интервью → карта экранов и сценарий (без стиля) → стиль-направление и
+дизайн-токены → UI-код с состояниями и e2e → ревью. Внешние помощники:
+`frontend-design` (Anthropic — эстетика, чтобы UI не выглядел шаблонным) и
+`web-design-guidelines` (Vercel — ревью UI по гайдлайнам: доступность, формы,
+производительность) + `prototype` (Мэтт — одноразовые UI-прототипы).
+Ставятся вместе с остальными внешними скиллами одной командой:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\github\opencode-saas-kit\scripts\install-skills.ps1
+```
+
+Вызов в проекте: «@ui-design спроектируй экран <…> для работы <…>». Прототипы —
+одноразовые (скилл prototype Мэтта, UI-ветка), в main попадает только решение через спеку.
 
 ## Самообслуживание конфига и еженедельная автоматизация
 

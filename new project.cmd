@@ -1,1 +1,1 @@
-powershell -ExecutionPolicy Bypass -File C:\github\opencode-saas-kit\scripts\new-project.ps1 -Target C:\github\ai-content-zavod
+powershell -ExecutionPolicy Bypass -File C:\github\opencode-saas-kit\scripts\new-project.ps1 -Target C:\github\xxx
