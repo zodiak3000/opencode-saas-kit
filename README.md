@@ -29,7 +29,8 @@ opencode-saas-kit/
 │   ├── new-project.ps1          ← то же для Windows
 │   ├── weekly-review.ps1        ← еженедельно: обход архитектуры + ревизия конфига
 │   ├── bootstrap.ps1            ← сам определяет стек и доустанавливает инструменты
-│   └── install-skills.ps1       ← все внешние скиллы (интервью + UI) + ui-design из кита
+│   ├── install-skills.ps1       ← все внешние скиллы (интервью + UI) + ui-design из кита
+│   └── partial-complete.py      ← Partial Mode: бесшовное продолжение префикса (Qwen/DashScope)
 ├── global/                      → ~/.config/opencode/
 │   ├── opencode.jsonc           ← компакция, лимиты вывода, permissions (секреты, push)
 │   ├── AGENTS.md                ← всегда-в-контексте правила (~50 строк)
@@ -47,7 +48,7 @@ opencode-saas-kit/
 │   │   ├── ingest.md            /ingest     — импорт пакета ТЗ из внешней сессии
 │   │   ├── kit.md               /kit        — ведение конфига: status / propose / apply
 │   │   └── tz.md                /tz         — полное ТЗ из документов (срез понимания для человека)
-│   └── skills/                  ← грузятся по требованию, не тратят контекст заранее
+│   ├── skills/                  ← грузятся по требованию, не тратят контекст заранее
 │       ├── code-review/         ← адаптация встроенного скилла Claude Code
 │       ├── tdd/
 │       ├── spec-grooming/
@@ -55,6 +56,8 @@ opencode-saas-kit/
 │       ├── context-hygiene/     ← гигиена окна 200k
 │       ├── kit-steward/         ← ведение самого конфига: сигналы → предложения → apply
 │       └── ui-design/           ← JTBD → структура экранов → стиль → UI-код
+│   └── plugins/
+│       └── partial-complete.ts  ← нативный инструмент partial_complete (Partial Mode, DashScope)
 ├── handoff/
 │   └── export-from-requirements.md ← самодостаточная инструкция для агента с готовым ТЗ:
 │                                     вставь целиком в ту сессию — вернёт пакет docs/
@@ -277,7 +280,8 @@ grilling и domain-modeling (если установщик их не поста�
 |---|---|---|
 | Короткий always-on слой: AGENTS.md ~50 строк + conventions + architecture | global/AGENTS.md, template/docs | не платишь за простыню правил в каждом запросе |
 | Скиллы по требованию: в контексте только имя+описание | global/skills/* | процедуры (ревью, TDD, груминг) не висят в окне постоянно |
-| Субагенты со своим контекстом: explore/reviewer/verifier | global/agents/* | поиск и ревью возвращают выжимку, а не 50k сырых данных |
+| Субагенты со своим контекстом: explore/reviewer/verifier | global/agents/*, AGENTS.md | тяжёлые прогоны и чтения не попадают в основную сессию: выжимка вместо 50k сырых данных |
+| Кэш провайдера: основная сессия — минимальный контекст | context-hygiene, tool_output ≤400 строк | каждая новая строка оплачивается как вход + запись кэша и остаётся в префиксе; тонкая сессия = тонкий кэш |
 | Чтение по контрактам: contract.ts + тесты вместо реализации | module-design, docs/modules | понимание модуля — сотни токенов, не тысячи |
 | Верификация командами: make check вместо перечитывания | Makefile, tdd | «перепроверить одно и то же» делает машина бесплатно |
 | Одна задача — одна сессия; хэндофф через progress.md | commands/checkpoint, context-hygiene | компакция не размывает контекст мусором прошлых задач |
@@ -361,6 +365,44 @@ powershell -ExecutionPolicy Bypass -File C:\github\opencode-saas-kit\scripts\ins
 
 Вызов в проекте: «@ui-design спроектируй экран <…> для работы <…>». Прототипы —
 одноразовые (скилл prototype Мэтта, UI-ветка), в main попадает только решение через спеку.
+
+## Partial Mode: бесшовное продолжение фрагмента (Qwen/DashScope)
+
+Фича API Alibaba Model Studio: последнее сообщение — `assistant` с префиксом и
+`"partial": true`; модель продолжает текст ровно с этого места: дописывание кода,
+продолжение текста в том же стиле, жёсткий старт формата. В чат-цикл opencode она
+не встраивается (opencode не отдаёт этот параметр), поэтому в ките два инструмента: скрипт `scripts/partial-complete.py`
+(без зависимостей, ключ только из env) и плагин с нативным инструментом (см. ниже):
+
+```powershell
+[Environment]::SetEnvironmentVariable("DASHSCOPE_API_KEY", "sk-...", "User")
+[Environment]::SetEnvironmentVariable("DASHSCOPE_BASE_URL", "https://<WorkspaceId>.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1", "User")
+```
+После — новый терминал. base_url — своего региона/воркспейса из консоли Model Studio.
+
+```powershell
+python C:\github\opencode-saas-kit\scripts\partial-complete.py --prefix-file fragment.py --instruction "Допиши функцию, только код" --join
+```
+
+Агенту вызов разрешён правилом permissions в global/opencode.jsonc. Ограничения:
+только DashScope-endpoint и поддерживаемые модели (non-thinking); ответ API — только
+продолжение (`--join` склеивает префикс+продолжение). Для продакшена (например,
+«продолжение текста в стиле бренда» в ai-content-zavod) — делай модуль через /spec;
+скрипт — быстрый прототип движка, не production-код.
+
+### Плагин: нативный инструмент partial_complete
+
+`global/plugins/partial-complete.ts` (V2 Plugin API) добавляет агенту инструмент
+`partial_complete` — без shell и разрешений на команды. Установка: `install-global.ps1`
+копирует его сам; вручную — файл в `%USERPROFILE%\.config\opencode\plugins\` и перезапуск
+opencode. Те же переменные окружения `DASHSCOPE_API_KEY` / `DASHSCOPE_BASE_URL`.
+
+Использование в чате:
+- «Допиши функцию в fragment.py: возьми префикс из файла и вызови partial_complete»;
+- «Продолжи текст статьи в том же стиле через partial_complete, instruction: 2 абзаца».
+
+Аргументы: `prefix` (обязательный), `instruction`, `model` (по умолчанию qwen-plus),
+`join`, `max_tokens`. Проверка: спроси агента «есть ли у тебя инструмент partial_complete?».
 
 ## Самообслуживание конфига и еженедельная автоматизация
 

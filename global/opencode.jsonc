@@ -18,10 +18,12 @@
     "keep": { "tokens": 12000 }
   },
 
-  // Обрезаем вывод инструментов: логи на 5000 строк не должны съедать окно.
+  // Обрезаем вывод инструментов: каждая строка в сессии оплачивается как вход
+  // + запись кэша провайдера. Тяжёлые прогоны (make check/e2e, полный pytest) —
+  // субагенту verifier, а не в основную сессию.
   "tool_output": {
-    "max_lines": 1200,
-    "max_bytes": 40000
+    "max_lines": 400,
+    "max_bytes": 16000
   },
 
   // Не следить за мусорными каталогами.
@@ -43,7 +45,10 @@
     { "action": "shell", "resource": "git clean *", "effect": "ask" },
     { "action": "shell", "resource": "rm -rf *", "effect": "ask" },
     { "action": "shell", "resource": "docker compose down -v*", "effect": "ask" },
-    { "action": "shell", "resource": "docker system prune*", "effect": "ask" }
+    { "action": "shell", "resource": "docker system prune*", "effect": "ask" },
+
+    // Partial Mode helper: безопасный вызов, ключ только из env.
+    { "action": "shell", "resource": "python *partial-complete.py*", "effect": "allow" }
   ]
 
   // Параллельные задачи в отдельных worktree (как в Relog AI Factory):

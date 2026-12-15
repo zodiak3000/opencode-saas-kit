@@ -46,6 +46,9 @@ opencode + шаблон проекта + скрипты для вайбкоди�
 ## Непреложные принципы методики
 
 - Документы = диск, контекст = оперативка. AGENTS.md ≤ 70 строк, процедуры — в скиллах по требованию.
+- Основная сессия — минимальный контекст: тяжёлые прогоны (make check/e2e, полный pytest) и широкие
+  чтения — субагентам (их контекст отдельный); каждая новая строка основной сессии оплачивается как
+  вход + запись кэша провайдера; крошечные выводы — локально (запуск субагента дороже); tool_output ≤400 строк.
 - Одна задача = одна сессия; контекст > 50–60% — /checkpoint и новая сессия с хендоффом.
 - Контракты и тесты до кода; TDD red→green→refactor; make check вместо перечитывания файлов.
 - Отчуждаемые модули: стабильное ядро + периферия; контракт модуля ≤ один экран;
@@ -65,7 +68,7 @@ opencode + шаблон проекта + скрипты для вайбкоди�
 - Полное ТЗ (/tz) — производный снимок из документов; пробелы = TODO, не выдумывать;
   источник истины — project/ontology/architecture/ADR.
 
-## Манифест файлов (64 файла)
+## Манифест файлов (66 файлов)
 
 ```
 opencode-saas-kit/
@@ -83,7 +86,7 @@ opencode-saas-kit/
 │   ├── .gitignore             ← *.bak, reports/
 │   ├── agents/
 │   │   ├── reviewer.md        ← read-only ревьюер: правила+дифф, находки по важности, без правок
-│   │   └── verifier.md        ← read-only прогон make/pytest/ruff/mypy, отчёт-факты
+│   │   └── verifier.md        ← read-only прогон make/pytest/ruff/mypy, тихие флаги, отчёт ≤30 строк
 │   ├── commands/              ← 10 слэш-команд
 │   │   ├── spec.md            /spec — груминг ТЗ → спека; если фундамент пуст (TODO) — сначала
 │   │   │                        мини-интервью 5–7 вопросов в project.md/ontology.md
@@ -97,15 +100,18 @@ opencode-saas-kit/
 │   │   ├── kit.md             /kit — status / propose / apply <номера>: ведение конфига
 │   │   └── tz.md              /tz — полное ТЗ docs/tz.md строго из документов, пробелы=TODO,
 │   │                            противоречия явно, дата+хэш коммита
-│   └── skills/                ← 7 скиллов, у каждого SKILL.md с description
+│   ├── skills/                ← 7 скиллов, у каждого SKILL.md с description
 │       ├── code-review/       ← правила+дифф → параллельные субагенты + проход упрощения
 │       ├── tdd/               ← red→green→refactor, баг → регрессионный тест
 │       ├── spec-grooming/     ← интервью по задаче, 2–3 варианта, РЕКОМЕНДУЮ, план с проверками
 │       ├── module-design/     ← отчуждаемость: контракт ≤ экран, границы, deletion test
-│       ├── context-hygiene/   ← срезы docs, /checkpoint, одна задача = сессия
+│       ├── context-hygiene/   ← срезы docs, /checkpoint, делегирование, кэш провайдера
 │       ├── kit-steward/       ← сигналы → предложения → одобрение → правка → коммит → проверка
 │       └── ui-design/         ← JTBD → структура → стиль (frontend-design) → код → ревью
 │                                 (web-design-guidelines); прототипы одноразовые (prototype)
+│   └── plugins/
+│       └── partial-complete.ts  ← нативный инструмент partial_complete: Partial Mode (DashScope),
+│                                 V2 Plugin API (Plugin.define + ctx.tool.transform), env-ключи
 ├── template/                  ← копируется в новый проект целиком
 │   ├── AGENTS.md              ← TODO стек+ТОЧНЫЕ ВЕРСИИ, ссылки на docs, make check
 │   ├── GLOSSARY.md            ← глоссарий домена (для improve-codebase-architecture)
@@ -144,11 +150,13 @@ opencode-saas-kit/
 │   ├── weekly-review.ps1      ← две headless-фазы opencode run: обход архитектуры →
 │   │                             docs/reviews/weekly-DATE.md; ревизия конфига → proposals/weekly-DATE.md;
 │   │                             -Register = Task Scheduler (понедельник 09:00, -Day/-Time)
-│   └── install-skills.ps1     ← все внешние скиллы: grilling, domain-modeling, grill-with-docs,
+│   ├── install-skills.ps1     ← все внешние скиллы: grilling, domain-modeling, grill-with-docs,
 │                                 codebase-design, prototype (mattpocock/skills), frontend-design
 │                                 (anthropics/claude-plugins-official), web-design-guidelines
 │                                 (vercel-labs/agent-skills) в .agents/skills (автопоиск);
 │                                 ui-design из кита → конфиг; существующие пропускает, -Update обновляет
+│   └── partial-complete.py    ← Partial Mode (DashScope): продолжение префикса (partial:true),
+│                                 ключ только из env DASHSCOPE_API_KEY, --join, без зависимостей
 └── handoff/
     └── export-from-requirements.md ← шаблон пакета ТЗ для переноса из внешней сессии + /ingest
 ```
@@ -169,7 +177,7 @@ opencode-saas-kit/
 2. Все .ps1 с BOM; в русской прозе нет CJK-артефактов.
 3. Смоук шаблона: копия template/ → npm install → tsc --noEmit → eslint → vitest run — зелёный.
 4. new-project.sh на тестовом каталоге: файлы на месте, git-репозиторий с коммитом.
-5. Количество файлов = манифест (64). Собрать opencode-saas-kit.zip из корня workspace.
+5. Количество файлов = манифест (66). Собрать opencode-saas-kit.zip из корня workspace.
 6. README.md покрывает: 7 шагов настройки, таблицу ТЗ→prod, экономию токенов, автоустановку,
    импорт ТЗ, 4 контура автотестов, ревью, UI-секцию, самообслуживание конфига, Q&A.
 
